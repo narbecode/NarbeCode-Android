@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dashboard_screen.dart';
 import 'water_screen.dart';
+import 'profile_screen.dart';
+import 'history_screen.dart';
 
 class NavigationMenu extends StatefulWidget {
   const NavigationMenu({super.key});
@@ -15,7 +17,9 @@ class _NavigationMenuState extends State<NavigationMenu> {
   // Lista de pantallas asociadas a cada icono
   final List<Widget> _screens = [
     const DashboardScreen(),
-    const WaterScreen(), // El módulo interactivo de hidratación
+    const WaterScreen(),
+    const ProfileScreen(),
+    const HistoryScreen(), // El módulo interactivo de hidratación
   ];
 
   @override
@@ -34,6 +38,11 @@ class _NavigationMenuState extends State<NavigationMenu> {
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Inicio'),
           BottomNavigationBarItem(icon: Icon(Icons.local_drink), label: 'Agua'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Perfil'),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.history),
+            label: 'Historial',
+          ),
         ],
       ),
     );

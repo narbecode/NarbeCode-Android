@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../widgets/calorie_circle.dart';
+import '../widgets/macro_progress.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Datos estáticos simulados (Mock Data)
     const int metaCalorias = 2000;
     const int consumidasCalorias = 1350;
     const int restantesCalorias = metaCalorias - consumidasCalorias;
@@ -25,7 +26,6 @@ class DashboardScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
-            // 1. Contador Circular de Calorías Restantes
             Card(
               elevation: 2,
               color: Colors.white,
@@ -33,47 +33,18 @@ class DashboardScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(24.0),
                 child: Column(
                   children: [
-                    Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        SizedBox(
-                          width: 150,
-                          height: 150,
-                          child: CircularProgressIndicator(
-                            value:
-                                consumidasCalorias /
-                                metaCalorias, // Porcentaje de la barra
-                            strokeWidth: 12,
-                            backgroundColor: Colors.grey[200],
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              Colors.green,
-                            ),
-                          ),
-                        ),
-                        Column(
-                          children: [
-                            Text(
-                              '$restantesCalorias',
-                              style: const TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const Text(
-                              'kcal restantes',
-                              style: TextStyle(color: Colors.grey),
-                            ),
-                          ],
-                        ),
-                      ],
+                    // Invocamos nuestro widget reutilizable circular
+                    const CalorieCircle(
+                      restantes: restantesCalorias,
+                      porcentaje: consumidasCalorias / metaCalorias,
                     ),
                     const SizedBox(height: 20),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        Text(
+                        const Text(
                           'Meta: $metaCalorias kcal',
-                          style: const TextStyle(fontWeight: FontWeight.w500),
+                          style: TextStyle(fontWeight: FontWeight.w500),
                         ),
                         Text(
                           'Consumidas: $consumidasCalorias kcal',
@@ -89,8 +60,6 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-
-            // 2. Monitoreo de Macronutrientes (Macros)
             Card(
               elevation: 2,
               color: Colors.white,
@@ -98,63 +67,40 @@ class DashboardScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
+                  children: const [
+                    Text(
                       'Macronutrientes',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    _buildMacroBar('Proteínas', 0.7, '105g / 150g', Colors.red),
-                    _buildMacroBar(
-                      'Carbohidratos',
-                      0.5,
-                      '130g / 260g',
-                      Colors.blue,
+                    SizedBox(height: 16),
+                    // Invocamos nuestros widgets lineales modulares
+                    MacroProgress(
+                      name: 'Proteínas',
+                      progress: 0.7,
+                      detail: '105g / 150g',
+                      color: Colors.red,
                     ),
-                    _buildMacroBar('Grasas', 0.4, '26g / 65g', Colors.orange),
+                    MacroProgress(
+                      name: 'Carbohidratos',
+                      progress: 0.5,
+                      detail: '130g / 260g',
+                      color: Colors.blue,
+                    ),
+                    MacroProgress(
+                      name: 'Grasas',
+                      progress: 0.4,
+                      detail: '26g / 65g',
+                      color: Colors.orange,
+                    ),
                   ],
                 ),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  // Widget auxiliar para construir las barras de progreso lineales de los macros
-  Widget _buildMacroBar(
-    String name,
-    double progress,
-    String detail,
-    Color color,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(name, style: const TextStyle(fontWeight: FontWeight.w500)),
-              Text(
-                detail,
-                style: const TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          LinearProgressIndicator(
-            value: progress,
-            backgroundColor: Colors.grey[200],
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-            minHeight: 8,
-          ),
-        ],
       ),
     );
   }
