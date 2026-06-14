@@ -12,25 +12,24 @@ class NavigationMenu extends StatefulWidget {
 }
 
 class _NavigationMenuState extends State<NavigationMenu> {
-  int _selectedIndex = 0; // Guarda la pestaña activa
+  int _selectedIndex = 0;
 
-  // Lista de pantallas asociadas a cada icono
   final List<Widget> _screens = [
     const DashboardScreen(),
     const WaterScreen(),
     const ProfileScreen(),
-    const HistoryScreen(), // El módulo interactivo de hidratación
+    const HistoryScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: _screens[_selectedIndex], // Muestra la pantalla según el índice
+      body: _screens[_selectedIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         onTap: (index) {
           setState(() {
-            _selectedIndex = index; // Cambia la pestaña activa y redibuja
+            _selectedIndex = index;
           });
         },
         selectedItemColor: Colors.green,

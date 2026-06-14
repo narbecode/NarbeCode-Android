@@ -33,7 +33,6 @@ class DashboardScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(24.0),
                 child: Column(
                   children: [
-                    // Invocamos nuestro widget reutilizable circular
                     const CalorieCircle(
                       restantes: restantesCalorias,
                       porcentaje: consumidasCalorias / metaCalorias,
@@ -76,7 +75,6 @@ class DashboardScreen extends StatelessWidget {
                       ),
                     ),
                     SizedBox(height: 16),
-                    // Invocamos nuestros widgets lineales modulares
                     MacroProgress(
                       name: 'Proteínas',
                       progress: 0.7,

@@ -21,7 +21,6 @@ class HistoryScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Sección de Calendario Horizontal Simulado
             const Text(
               "Mayo 2026",
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -32,25 +31,17 @@ class HistoryScreen extends StatelessWidget {
               children: [
                 _buildCalendarDay("22", "Mie", false),
                 _buildCalendarDay("23", "Jue", false),
-                _buildCalendarDay(
-                  "24",
-                  "Vie",
-                  true,
-                ), // Día seleccionado de muestra
+                _buildCalendarDay("24", "Vie", true),
                 _buildCalendarDay("25", "Sáb", false),
                 _buildCalendarDay("26", "Dom", false),
               ],
             ),
             const SizedBox(height: 28),
-
-            // Resumen del día seleccionado
             const Text(
               "Resumen del 24 de Mayo",
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-
-            // Lista cronológica de comidas (Mock Data)
             _buildHistoryFoodCard(
               "Desayuno",
               "Avena con plátano",
@@ -85,7 +76,6 @@ class HistoryScreen extends StatelessWidget {
     );
   }
 
-  // Widget auxiliar para los días del calendario
   Widget _buildCalendarDay(String day, String weekday, bool isSelected) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -120,7 +110,6 @@ class HistoryScreen extends StatelessWidget {
     );
   }
 
-  // Widget auxiliar para las tarjetas de comidas históricas
   Widget _buildHistoryFoodCard(
     String time,
     String description,
@@ -134,7 +123,7 @@ class HistoryScreen extends StatelessWidget {
       color: Colors.white,
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: iconColor.withOpacity(0.1),
+          backgroundColor: iconColor.withValues(alpha: 0.1),
           child: Icon(icon, color: iconColor),
         ),
         title: Text(time, style: const TextStyle(fontWeight: FontWeight.bold)),
