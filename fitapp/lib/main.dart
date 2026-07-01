@@ -41,3 +41,5 @@ class FitApp extends StatelessWidget {
 
 // Acceso global al cliente de Supabase
 final supabase = Supabase.instance.client;
+
+// Esto es un solo comentario de prueba
