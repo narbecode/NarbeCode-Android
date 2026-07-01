@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:image_cropper/image_cropper.dart';
 import '../main.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -14,6 +16,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   double _estaturaM = 1.70;
   int _edad = 20;
   String _objetivo = 'Déficit Calórico';
+  String _avatarUrl = '';
+
   bool _isLoading = true;
   bool _isSaving = false;
 
@@ -32,7 +36,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _cargarPerfil() async {
     try {
       final userId = supabase.auth.currentUser!.id;
-
       final data = await supabase
           .from('perfiles')
           .select()
@@ -46,41 +49,227 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _estaturaM = (data['estatura_m'] as num?)?.toDouble() ?? 1.70;
           _edad = (data['edad'] as num?)?.toInt() ?? 20;
           _objetivo = data['objetivo'] ?? 'Déficit Calórico';
+          _avatarUrl = data['avatar_url'] ?? '';
         });
       } else {
-        // Fallback: lee el nombre de los metadatos de Auth si no existe perfil
-        final nombre =
-            supabase.auth.currentUser?.userMetadata?['nombre_completo'] ?? '';
         setState(() {
-          _nombreCompleto = nombre;
+          _nombreCompleto =
+              supabase.auth.currentUser?.userMetadata?['nombre_completo'] ?? '';
         });
       }
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Error al cargar el perfil.'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      _mostrarSnack('Error al cargar el perfil.', Colors.red);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _guardarPerfil() async {
-    setState(() {
-      _isSaving = true;
-    });
+  // ==================== VISTA PREVIA (CON SAFE AREA) ====================
+  void _mostrarVistaPrevia() {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(0),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            InteractiveViewer(
+              panEnabled: true,
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: Container(
+                width: 350,
+                height: 350,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  border: Border.all(color: Colors.green, width: 4),
+                  image: DecorationImage(
+                    image: NetworkImage(_avatarUrl),
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 10,
+              right: 10,
+              child: SafeArea(
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white, size: 30),
+                  onPressed: () => Navigator.pop(context),
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
+  // ==================== RECORTE CIRCULAR Y SUBIDA ====================
+  Future<void> _subirFotoPerfil(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final image = await picker.pickImage(
+        source: source,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 90,
+      );
+      if (image == null) return;
+
+      final croppedImage = await ImageCropper().cropImage(
+        sourcePath: image.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Ajustar Foto',
+            toolbarColor: Colors.green, // Barra de arriba verde
+            statusBarColor: Colors.green, // Se fusiona con el notch
+            toolbarWidgetColor: Colors.white, // Íconos blancos
+            activeControlsWidgetColor: Colors.green, // Herramientas verdes
+            // Hemos eliminado el 'backgroundColor' para que Android use el tema dinámico
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: true,
+            cropStyle: CropStyle.circle,
+            hideBottomControls: false,
+          ),
+          IOSUiSettings(
+            title: 'Ajustar Foto',
+            cropStyle: CropStyle.circle,
+            aspectRatioLockEnabled: true,
+          ),
+        ],
+      );
+
+      if (croppedImage == null) return;
+
+      setState(() => _isLoading = true);
+
+      final userId = supabase.auth.currentUser!.id;
+      final bytes = await croppedImage.readAsBytes();
+
+      if (_avatarUrl.contains('avatars/')) {
+        final oldPath = _avatarUrl.split('avatars/').last;
+        await supabase.storage.from('avatars').remove([oldPath]);
+      }
+
+      final fileName = '$userId-${DateTime.now().millisecondsSinceEpoch}.png';
+      final filePath = 'perfiles/$fileName';
+
+      await supabase.storage.from('avatars').uploadBinary(filePath, bytes);
+      final imageUrl = supabase.storage.from('avatars').getPublicUrl(filePath);
+      await supabase
+          .from('perfiles')
+          .update({'avatar_url': imageUrl})
+          .eq('id', userId);
+
+      setState(() => _avatarUrl = imageUrl);
+      _mostrarSnack('¡Foto de perfil actualizada!', Colors.green);
+    } catch (e) {
+      _mostrarSnack('Error al subir la foto.', Colors.red);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  // ==================== ELIMINAR FOTO ====================
+  Future<void> _eliminarFotoPerfil() async {
+    setState(() => _isLoading = true);
     try {
       final userId = supabase.auth.currentUser!.id;
 
+      if (_avatarUrl.contains('avatars/')) {
+        final filePath = _avatarUrl.split('avatars/').last;
+        await supabase.storage.from('avatars').remove([filePath]);
+      }
+
+      await supabase
+          .from('perfiles')
+          .update({'avatar_url': ''})
+          .eq('id', userId);
+
+      setState(() => _avatarUrl = '');
+      _mostrarSnack('Foto eliminada correctamente', Colors.orange);
+    } catch (e) {
+      _mostrarSnack('Error al eliminar foto.', Colors.red);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  // ==================== MENÚ BOTTOM SHEET ====================
+  void _mostrarOpcionesFoto() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Wrap(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(20.0),
+              child: Text(
+                'Gestionar foto de perfil',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+            if (_avatarUrl.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.visibility, color: Colors.purple),
+                title: const Text('Ver foto de perfil'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _mostrarVistaPrevia();
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Colors.green),
+              title: const Text('Tomar foto con la cámara'),
+              onTap: () {
+                Navigator.pop(context);
+                _subirFotoPerfil(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Colors.blue),
+              title: const Text('Elegir de la galería'),
+              onTap: () {
+                Navigator.pop(context);
+                _subirFotoPerfil(ImageSource.gallery);
+              },
+            ),
+            if (_avatarUrl.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: const Text(
+                  'Eliminar foto actual',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _eliminarFotoPerfil();
+                },
+              ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ==================== GUARDAR Y CERRAR SESIÓN ====================
+  Future<void> _guardarPerfil() async {
+    setState(() => _isSaving = true);
+    try {
+      final userId = supabase.auth.currentUser!.id;
       await supabase.from('perfiles').upsert({
         'id': userId,
         'nombre_completo': _nombreCompleto,
@@ -88,42 +277,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'estatura_m': _estaturaM,
         'edad': _edad,
         'objetivo': _objetivo,
+        'avatar_url': _avatarUrl,
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('¡Perfil guardado exitosamente!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+      _mostrarSnack('¡Perfil guardado exitosamente!', Colors.green);
     } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error al guardar: $error'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      _mostrarSnack('Error al guardar: $error', Colors.red);
     } finally {
-      if (mounted) {
-        setState(() {
-          _isSaving = false;
-        });
-      }
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   Future<void> _cerrarSesion() async {
     await supabase.auth.signOut();
+    if (mounted) Navigator.pushReplacementNamed(context, "/login");
+  }
+
+  void _mostrarSnack(String msg, Color color) {
     if (mounted) {
-      Navigator.pushReplacementNamed(context, "/login");
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: color));
     }
   }
 
+  // ==================== DIÁLOGOS DE EDICIÓN ====================
   Future<void> _editarTexto(
     String titulo,
     String valorActual,
@@ -152,9 +330,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
-    if (resultado != null && resultado.isNotEmpty) {
-      onGuardar(resultado);
-    }
+    if (resultado != null && resultado.isNotEmpty) onGuardar(resultado);
   }
 
   Future<void> _editarNumero(
@@ -190,9 +366,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (resultado != null && resultado.isNotEmpty) {
       final parsed = double.tryParse(resultado);
-      if (parsed != null) {
-        onGuardar(parsed);
-      }
+      if (parsed != null) onGuardar(parsed);
     }
   }
 
@@ -227,12 +401,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (resultado != null && resultado.isNotEmpty) {
       final parsed = int.tryParse(resultado);
-      if (parsed != null) {
-        onGuardar(parsed);
-      }
+      if (parsed != null) onGuardar(parsed);
     }
   }
 
+  // ==================== INTERFAZ DE USUARIO ====================
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -243,10 +416,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           backgroundColor: Colors.white,
-          elevation: 0,
           foregroundColor: Colors.black,
+          elevation: 0,
         ),
-        backgroundColor: Colors.grey[100],
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -273,10 +445,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 padding: const EdgeInsets.all(20.0),
                 child: Row(
                   children: [
-                    const CircleAvatar(
-                      radius: 40,
-                      backgroundColor: Colors.green,
-                      child: Icon(Icons.person, size: 45, color: Colors.white),
+                    GestureDetector(
+                      onTap: _mostrarOpcionesFoto,
+                      child: Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          CircleAvatar(
+                            radius: 40,
+                            backgroundColor: Colors.green[100],
+                            backgroundImage: _avatarUrl.isNotEmpty
+                                ? NetworkImage(_avatarUrl)
+                                : null,
+                            child: _avatarUrl.isEmpty
+                                ? const Icon(
+                                    Icons.person,
+                                    size: 45,
+                                    color: Colors.green,
+                                  )
+                                : null,
+                          ),
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: Colors.green,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt,
+                              color: Colors.white,
+                              size: 14,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 20),
                     Expanded(
@@ -400,9 +602,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 .toList(),
                           ),
                         );
-                        if (seleccion != null) {
+                        if (seleccion != null)
                           setState(() => _objetivo = seleccion);
-                        }
                       },
                     ),
                   ],

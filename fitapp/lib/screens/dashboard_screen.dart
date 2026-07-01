@@ -49,9 +49,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           .maybeSingle();
       if (perfil != null) {
         final obj = perfil['objetivo'];
-        if (obj == 'Déficit Calórico')
+        if (obj == 'Déficit Calórico') {
           _metaCalorias = 1600;
-        else if (obj == 'Superávit Calórico')
+        } else if (obj == 'Superávit Calórico')
           _metaCalorias = 2500;
         else
           _metaCalorias = 2000;
@@ -67,13 +67,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       int sumaKcal = 0;
       double sumP = 0, sumC = 0, sumG = 0;
 
-      if (data != null) {
-        for (var item in data) {
-          sumaKcal += (item['calorias'] as num).toInt();
-          sumP += (item['proteinas_g'] as num).toDouble();
-          sumC += (item['carbohidratos_g'] as num).toDouble();
-          sumG += (item['grasas_g'] as num).toDouble();
-        }
+      for (var item in data) {
+        sumaKcal += (item['calorias'] as num).toInt();
+        sumP += (item['proteinas_g'] as num).toDouble();
+        sumC += (item['carbohidratos_g'] as num).toDouble();
+        sumG += (item['grasas_g'] as num).toDouble();
       }
 
       setState(() {

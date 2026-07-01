@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:easy_date_timeline/easy_date_timeline.dart';
 import '../main.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -19,11 +20,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _leerComidas();
   }
 
+  // Formatea la fecha para que coincida exactamente con la de la base de datos (YYYY-MM-DD)
   String _formatearFecha(DateTime date) {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
-  // --- READ ---
+  // ==================== READ (LEER DE LA NUBE) ====================
   Future<void> _leerComidas() async {
     setState(() => _isLoading = true);
     try {
@@ -39,13 +41,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _comidasRegistradas = data ?? [];
       });
     } catch (e) {
-      _mostrarMensaje('Error al cargar datos', Colors.red);
+      _mostrarMensaje(
+        'Error al cargar datos de la fecha seleccionada',
+        Colors.red,
+      );
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  // --- CREATE ---
+  // ==================== CREATE ====================
   Future<void> _crearComida(
     String tipo,
     String desc,
@@ -65,14 +70,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
         'carbohidratos_g': carb,
         'grasas_g': grasas,
       });
-      _mostrarMensaje('Comida registrada', Colors.green);
+      _mostrarMensaje('Comida registrada exitosamente', Colors.green);
       _leerComidas();
     } catch (e) {
-      _mostrarMensaje('Error al guardar', Colors.red);
+      _mostrarMensaje('Error al guardar en la nube', Colors.red);
     }
   }
 
-  // --- UPDATE ---
+  // ==================== UPDATE ====================
   Future<void> _actualizarComida(
     int id,
     String tipo,
@@ -101,11 +106,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  // --- DELETE ---
+  // ==================== DELETE ====================
   Future<void> _eliminarComida(int id) async {
     try {
       await supabase.from('registro_comidas').delete().eq('id', id);
-      _mostrarMensaje('Comida eliminada', Colors.orange);
+      _mostrarMensaje('Registro eliminado', Colors.orange);
       _leerComidas();
     } catch (e) {
       _mostrarMensaje('Error al eliminar', Colors.red);
@@ -120,6 +125,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  // ==================== FORMULARIO CRUD ====================
   void _abrirFormulario({Map<String, dynamic>? item}) {
     final isEditing = item != null;
     final descCtrl = TextEditingController(
@@ -142,7 +148,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(isEditing ? 'Editar Comida' : 'Agregar Comida'),
+        title: Text(isEditing ? 'Editar Ingesta' : 'Agregar Ingesta'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -153,19 +160,29 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                     .toList(),
                 onChanged: (val) => tipoSeleccionado = val!,
-                decoration: const InputDecoration(labelText: 'Tipo de comida'),
+                decoration: const InputDecoration(
+                  labelText: 'Categoría',
+                  border: OutlineInputBorder(),
+                ),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: descCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Descripción (Ej. Avena)',
+                  labelText: 'Descripción (Ej. Avena cocida)',
+                  border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: kcalCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Calorías (kcal)'),
+                decoration: const InputDecoration(
+                  labelText: 'Calorías (kcal)',
+                  border: OutlineInputBorder(),
+                ),
               ),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -199,7 +216,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -233,7 +250,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 Navigator.pop(context);
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
             child: const Text('Guardar', style: TextStyle(color: Colors.white)),
           ),
         ],
@@ -261,54 +283,70 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       body: Column(
         children: [
-          // Selector de Fecha
+          // ==================== CALENDARIO INTERACTIVO ====================
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back_ios, size: 20),
-                  onPressed: () {
-                    setState(
-                      () => _fechaActiva = _fechaActiva.subtract(
-                        const Duration(days: 1),
-                      ),
-                    );
-                    _leerComidas();
-                  },
-                ),
-                Text(
-                  _formatearFecha(_fechaActiva),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
+            padding: const EdgeInsets.only(bottom: 12),
+            child: EasyDateTimeLine(
+              initialDate: _fechaActiva,
+              onDateChange: (selectedDate) {
+                // Al deslizar y tocar otro día, actualizamos la variable y llamamos a la base de datos
+                setState(() {
+                  _fechaActiva = selectedDate;
+                });
+                _leerComidas();
+              },
+              headerProps: const EasyHeaderProps(
+                monthPickerType: MonthPickerType.switcher,
+                dateFormatter: DateFormatter.fullDateDMY(),
+              ),
+              dayProps: const EasyDayProps(
+                dayStructure: DayStructure.dayStrDayNum,
+                activeDayStyle: DayStyle(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.greenAccent, Colors.green],
+                    ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_forward_ios, size: 20),
-                  onPressed: () {
-                    setState(
-                      () => _fechaActiva = _fechaActiva.add(
-                        const Duration(days: 1),
-                      ),
-                    );
-                    _leerComidas();
-                  },
+                inactiveDayStyle: DayStyle(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                    color: Color(0xFFF5F5F5),
+                  ),
                 ),
-              ],
+              ),
             ),
           ),
+
+          // ==================== LISTA DINÁMICA DE COMIDAS ====================
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _comidasRegistradas.isEmpty
                 ? const Center(
-                    child: Text(
-                      'No hay alimentos registrados.',
-                      style: TextStyle(color: Colors.grey),
+                    child: CircularProgressIndicator(color: Colors.green),
+                  )
+                : _comidasRegistradas.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.restaurant_menu,
+                          size: 80,
+                          color: Colors.grey[300],
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Sin registros para este día.',
+                          style: TextStyle(
+                            color: Colors.grey[500],
+                            fontSize: 16,
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 : ListView.builder(
@@ -316,36 +354,81 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     itemCount: _comidasRegistradas.length,
                     itemBuilder: (context, index) {
                       final item = _comidasRegistradas[index];
+
+                      // Icono según el tipo de comida
+                      IconData foodIcon = Icons.fastfood;
+                      if (item['comida_tipo'] == 'Desayuno')
+                        foodIcon = Icons.wb_twilight;
+                      if (item['comida_tipo'] == 'Almuerzo')
+                        foodIcon = Icons.wb_sunny;
+                      if (item['comida_tipo'] == 'Cena')
+                        foodIcon = Icons.dark_mode;
+                      if (item['comida_tipo'] == 'Snack')
+                        foodIcon = Icons.apple;
+
                       return Card(
                         elevation: 1,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                         margin: const EdgeInsets.only(bottom: 12),
                         color: Colors.white,
                         child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          leading: CircleAvatar(
+                            backgroundColor: Colors.green[50],
+                            child: Icon(foodIcon, color: Colors.green),
+                          ),
                           title: Text(
                             '${item['comida_tipo']} - ${item['descripcion']}',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
-                          subtitle: Text(
-                            '${item['calorias']} kcal | P: ${item['proteinas_g']}g | C: ${item['carbohidratos_g']}g | G: ${item['grasas_g']}g',
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 4.0),
+                            child: Text(
+                              'P: ${item['proteinas_g']}g • C: ${item['carbohidratos_g']}g • G: ${item['grasas_g']}g',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.edit,
-                                  color: Colors.blue,
-                                  size: 20,
+                              Text(
+                                '${item['calorias']} kcal',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.green,
+                                  fontSize: 14,
                                 ),
-                                onPressed: () => _abrirFormulario(item: item),
                               ),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.delete,
-                                  color: Colors.red,
-                                  size: 20,
-                                ),
-                                onPressed: () => _eliminarComida(item['id']),
+                              const SizedBox(width: 8),
+                              PopupMenuButton<String>(
+                                onSelected: (value) {
+                                  if (value == 'editar') {
+                                    _abrirFormulario(item: item);
+                                  } else if (value == 'eliminar') {
+                                    _eliminarComida(item['id']);
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  const PopupMenuItem(
+                                    value: 'editar',
+                                    child: Text('Editar'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'eliminar',
+                                    child: Text(
+                                      'Eliminar',
+                                      style: TextStyle(color: Colors.red),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
