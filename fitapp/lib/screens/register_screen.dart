@@ -47,7 +47,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           'peso_kg': 70.0,
           'estatura_m': 1.70,
           'edad': 20,
-          'objetivo': 'Déficit Calórico',
+          'objetivo': 'Perder peso',
         });
       }
 
@@ -198,9 +198,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       backgroundColor: Colors.green,
                     ),
                     child: _isLoading
-                        ? const CircularProgressIndicator(
-                            color: Colors.white,
-                          )
+                        ? const CircularProgressIndicator(color: Colors.white)
                         : const Text(
                             "Crear Cuenta",
                             style: TextStyle(color: Colors.white, fontSize: 16),

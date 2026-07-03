@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:easy_date_timeline/easy_date_timeline.dart';
+import 'package:image_picker/image_picker.dart';
 import '../main.dart';
+import '../services/ai_nutrition_service.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -14,19 +16,26 @@ class _HistoryScreenState extends State<HistoryScreen> {
   List<dynamic> _comidasRegistradas = [];
   bool _isLoading = true;
 
+  final List<String> _categoriasDisponibles = [
+    'Desayuno',
+    'Almuerzo',
+    'Snack',
+    'Cena',
+    'Bebida',
+    'Fruta',
+  ];
+
   @override
   void initState() {
     super.initState();
-    _leerComidas();
+    _readComidas();
   }
 
-  // Formatea la fecha para que coincida exactamente con la de la base de datos (YYYY-MM-DD)
   String _formatearFecha(DateTime date) {
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
-  // ==================== READ (LEER DE LA NUBE) ====================
-  Future<void> _leerComidas() async {
+  Future<void> _readComidas() async {
     setState(() => _isLoading = true);
     try {
       final userId = supabase.auth.currentUser!.id;
@@ -37,9 +46,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           .eq('fecha', _formatearFecha(_fechaActiva))
           .order('id', ascending: true);
 
-      setState(() {
-        _comidasRegistradas = data ?? [];
-      });
+      setState(() => _comidasRegistradas = data ?? []);
     } catch (e) {
       _mostrarMensaje(
         'Error al cargar datos de la fecha seleccionada',
@@ -50,7 +57,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  // ==================== CREATE ====================
   Future<void> _crearComida(
     String tipo,
     String desc,
@@ -70,14 +76,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
         'carbohidratos_g': carb,
         'grasas_g': grasas,
       });
-      _mostrarMensaje('Comida registrada exitosamente', Colors.green);
-      _leerComidas();
+      _mostrarMensaje('Registrado exitosamente', Colors.green);
+      _readComidas();
     } catch (e) {
       _mostrarMensaje('Error al guardar en la nube', Colors.red);
     }
   }
 
-  // ==================== UPDATE ====================
   Future<void> _actualizarComida(
     int id,
     String tipo,
@@ -99,64 +104,249 @@ class _HistoryScreenState extends State<HistoryScreen> {
             'grasas_g': grasas,
           })
           .eq('id', id);
-      _mostrarMensaje('Comida actualizada', Colors.blue);
-      _leerComidas();
+      _mostrarMensaje('Registro actualizado', Colors.blue);
+      _readComidas();
     } catch (e) {
       _mostrarMensaje('Error al actualizar', Colors.red);
     }
   }
 
-  // ==================== DELETE ====================
   Future<void> _eliminarComida(int id) async {
     try {
       await supabase.from('registro_comidas').delete().eq('id', id);
       _mostrarMensaje('Registro eliminado', Colors.orange);
-      _leerComidas();
+      _readComidas();
     } catch (e) {
       _mostrarMensaje('Error al eliminar', Colors.red);
     }
   }
 
   void _mostrarMensaje(String msg, Color color) {
-    if (mounted) {
+    if (mounted)
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(msg), backgroundColor: color));
+  }
+
+  Future<void> _procesarConIA({bool usarCamara = false}) async {
+    Navigator.pop(context);
+
+    XFile? imagenBase;
+    String? textoBase;
+
+    if (usarCamara) {
+      final picker = ImagePicker();
+      imagenBase = await picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 80,
+      );
+      if (imagenBase == null) return;
+    } else {
+      final ctrl = TextEditingController();
+      textoBase = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('¿Qué comiste o bebiste?'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: 'Ej. Una botella de chicha morada o una manzana',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, ctrl.text),
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+              child: const Text(
+                'Analizar',
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (textoBase == null || textoBase.trim().isEmpty) return;
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(color: Colors.green),
+            SizedBox(height: 16),
+            Text(
+              'La IA está analizando los nutrientes...',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final resultadoIA = await AINutritionService.analyzeFood(
+      image: imagenBase,
+      textPrompt: textoBase,
+    );
+
+    if (mounted) Navigator.pop(context);
+
+    if (resultadoIA != null) {
+      if (resultadoIA['exito'] == true) {
+        _abrirFormulario(itemIA: resultadoIA);
+      } else {
+        _mostrarMensaje(
+          resultadoIA['mensaje'] ?? 'No logré identificar elementos aquí.',
+          Colors.orange,
+        );
+      }
+    } else {
+      _mostrarMensaje(
+        'La IA no pudo procesar la solicitud. Intenta de nuevo.',
+        Colors.red,
+      );
     }
   }
 
-  // ==================== FORMULARIO CRUD ====================
-  void _abrirFormulario({Map<String, dynamic>? item}) {
+  void _mostrarOpcionesDeIngreso() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => SafeArea(
+        child: Wrap(
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(20.0),
+              child: Text(
+                'Registrar Alimento / Bebida',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Colors.purple),
+              title: const Text(
+                'IA: Escanear con Cámara',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text(
+                'La IA estimará calorías y macros visualmente',
+              ),
+              onTap: () => _procesarConIA(usarCamara: true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.psychology, color: Colors.blue),
+              title: const Text(
+                'IA: Describir por Texto',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text(
+                'Ej: "Tomé un vaso de Inka Kola" o "comí un mango"',
+              ),
+              onTap: () => _procesarConIA(usarCamara: false),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.edit, color: Colors.green),
+              title: const Text('Ingreso Manual'),
+              subtitle: const Text('Ingresar calorías y macros a mano'),
+              onTap: () {
+                Navigator.pop(context);
+                _abrirFormulario();
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _abrirFormulario({
+    Map<String, dynamic>? item,
+    Map<String, dynamic>? itemIA,
+  }) {
     final isEditing = item != null;
+
     final descCtrl = TextEditingController(
-      text: isEditing ? item['descripcion'] : '',
+      text: itemIA?['descripcion'] ?? (isEditing ? item['descripcion'] : ''),
     );
     final kcalCtrl = TextEditingController(
-      text: isEditing ? item['calorias'].toString() : '',
+      text:
+          itemIA?['calorias']?.toString() ??
+          (isEditing ? item['calorias'].toString() : ''),
     );
     final protCtrl = TextEditingController(
-      text: isEditing ? item['proteinas_g'].toString() : '0',
+      text:
+          itemIA?['proteinas_g']?.toString() ??
+          (isEditing ? item['proteinas_g'].toString() : '0'),
     );
     final carbCtrl = TextEditingController(
-      text: isEditing ? item['carbohidratos_g'].toString() : '0',
+      text:
+          itemIA?['carbohidratos_g']?.toString() ??
+          (isEditing ? item['carbohidratos_g'].toString() : '0'),
     );
     final grasaCtrl = TextEditingController(
-      text: isEditing ? item['grasas_g'].toString() : '0',
+      text:
+          itemIA?['grasas_g']?.toString() ??
+          (isEditing ? item['grasas_g'].toString() : '0'),
     );
-    String tipoSeleccionado = isEditing ? item['comida_tipo'] : 'Desayuno';
+    String tipoSeleccionado =
+        itemIA?['comida_tipo'] ??
+        (isEditing ? item['comida_tipo'] : 'Desayuno');
+
+    if (!_categoriasDisponibles.contains(tipoSeleccionado)) {
+      tipoSeleccionado = 'Desayuno';
+    }
 
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(isEditing ? 'Editar Ingesta' : 'Agregar Ingesta'),
+        title: Text(
+          isEditing
+              ? 'Editar Registro'
+              : (itemIA != null
+                    ? 'Confirma los datos (IA)'
+                    : 'Agregar Registro'),
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (itemIA != null)
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.purple[50],
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.purple),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.auto_awesome, color: Colors.purple, size: 20),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'La IA clasificó y calculó este elemento con precisión.',
+                          style: TextStyle(color: Colors.purple, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               DropdownButtonFormField<String>(
                 value: tipoSeleccionado,
-                items: ['Desayuno', 'Almuerzo', 'Snack', 'Cena']
+                items: _categoriasDisponibles
                     .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                     .toList(),
                 onChanged: (val) => tipoSeleccionado = val!,
@@ -169,7 +359,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               TextField(
                 controller: descCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Descripción (Ej. Avena cocida)',
+                  labelText: 'Descripción',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -178,7 +368,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 controller: kcalCtrl,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Calorías (kcal)',
+                  labelText: 'Calorías (Calorias)',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -277,24 +467,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ),
       backgroundColor: Colors.grey[100],
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _abrirFormulario(),
+        onPressed: _mostrarOpcionesDeIngreso,
         backgroundColor: Colors.green,
-        child: const Icon(Icons.add, color: Colors.white),
+        child: const Icon(Icons.add_a_photo, color: Colors.white),
       ),
       body: Column(
         children: [
-          // ==================== CALENDARIO INTERACTIVO ====================
           Container(
             color: Colors.white,
             padding: const EdgeInsets.only(bottom: 12),
             child: EasyDateTimeLine(
               initialDate: _fechaActiva,
               onDateChange: (selectedDate) {
-                // Al deslizar y tocar otro día, actualizamos la variable y llamamos a la base de datos
-                setState(() {
-                  _fechaActiva = selectedDate;
-                });
-                _leerComidas();
+                setState(() => _fechaActiva = selectedDate);
+                _readComidas();
               },
               headerProps: const EasyHeaderProps(
                 monthPickerType: MonthPickerType.switcher,
@@ -322,7 +508,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
           ),
 
-          // ==================== LISTA DINÁMICA DE COMIDAS ====================
           Expanded(
             child: _isLoading
                 ? const Center(
@@ -355,7 +540,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     itemBuilder: (context, index) {
                       final item = _comidasRegistradas[index];
 
-                      // Icono según el tipo de comida
+                      // Mapeo dinámico de íconos de categorías (Nuevos añadidos)
                       IconData foodIcon = Icons.fastfood;
                       if (item['comida_tipo'] == 'Desayuno')
                         foodIcon = Icons.wb_twilight;
@@ -364,7 +549,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       if (item['comida_tipo'] == 'Cena')
                         foodIcon = Icons.dark_mode;
                       if (item['comida_tipo'] == 'Snack')
-                        foodIcon = Icons.apple;
+                        foodIcon = Icons.cookie;
+                      if (item['comida_tipo'] == 'Bebida')
+                        foodIcon = Icons.local_drink; // <-- ICONO DE BEBIDA
+                      if (item['comida_tipo'] == 'Fruta')
+                        foodIcon = Icons.apple; // <-- ICONO DE FRUTA
 
                       return Card(
                         elevation: 1,
@@ -400,7 +589,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                '${item['calorias']} kcal',
+                                '${item['calorias']} Calorias',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w900,
                                   color: Colors.green,
@@ -410,11 +599,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               const SizedBox(width: 8),
                               PopupMenuButton<String>(
                                 onSelected: (value) {
-                                  if (value == 'editar') {
+                                  if (value == 'editar')
                                     _abrirFormulario(item: item);
-                                  } else if (value == 'eliminar') {
+                                  else if (value == 'eliminar')
                                     _eliminarComida(item['id']);
-                                  }
                                 },
                                 itemBuilder: (context) => [
                                   const PopupMenuItem(

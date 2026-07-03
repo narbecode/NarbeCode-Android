@@ -13,7 +13,6 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   int _metaCalorias = 2000;
   int _consumidasCalorias = 0;
-
   double _protConsumidas = 0;
   double _carbConsumidas = 0;
   double _grasaConsumidas = 0;
@@ -47,14 +46,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
           .select('objetivo')
           .eq('id', userId)
           .maybeSingle();
+
       if (perfil != null) {
         final obj = perfil['objetivo'];
-        if (obj == 'Déficit Calórico') {
+        if (obj == 'Perder peso') {
           _metaCalorias = 1600;
-        } else if (obj == 'Superávit Calórico')
+        } else if (obj == 'Ganar masa muscular') {
           _metaCalorias = 2500;
-        else
+        } else {
           _metaCalorias = 2000;
+        }
       }
 
       // 2. Sumar ingestas de hoy
@@ -130,20 +131,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             porcentaje: porcentajeKcal,
                           ),
                           const SizedBox(height: 20),
+                          // AQUÍ ESTÁ LA MAGIA DE EXPANDED PARA EVITAR EL DESBORDAMIENTO
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
                             children: [
-                              Text(
-                                'Meta: $_metaCalorias kcal',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w500,
+                              Expanded(
+                                child: Text(
+                                  'Meta: $_metaCalorias Calorías',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
-                              Text(
-                                'Consumidas: $_consumidasCalorias kcal',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.orange,
+                              Expanded(
+                                child: Text(
+                                  'Consumidas: $_consumidasCalorias Calorías',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.orange,
+                                  ),
                                 ),
                               ),
                             ],

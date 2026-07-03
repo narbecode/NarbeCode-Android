@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../main.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -22,19 +23,29 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  // LÓGICA DE CORREO
   Future<void> _iniciarSesionEnLaNube() async {
-    setState(() {
-      _isLoading = true;
-    });
-
+    setState(() => _isLoading = true);
     try {
       await supabase.auth.signInWithPassword(
         email: _emailController.text.trim(),
         password: _passController.text.trim(),
       );
 
+      // Verificamos si tiene perfil antes de dejarlo pasar
+      final userId = supabase.auth.currentUser!.id;
+      final perfil = await supabase
+          .from('perfiles')
+          .select('id')
+          .eq('id', userId)
+          .maybeSingle();
+
       if (mounted) {
-        Navigator.pushReplacementNamed(context, "/home");
+        if (perfil == null) {
+          Navigator.pushReplacementNamed(context, "/complete_profile");
+        } else {
+          Navigator.pushReplacementNamed(context, "/home");
+        }
       }
     } on AuthException catch (error) {
       if (mounted) {
@@ -50,20 +61,69 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Error de red. Verifica tu conexión.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  // LÓGICA DE GOOGLE CON VERIFICACIÓN DE PERFIL
+  static bool _isGoogleSignInInitialized = false;
+
+  Future<void> _iniciarSesionConGoogle() async {
+    setState(() => _isLoading = true);
+    try {
+      const webClientId =
+          '570605985849-hoo2i8fujgkc05gva1apv7fvm326mmr7.apps.googleusercontent.com';
+
+      if (!_isGoogleSignInInitialized) {
+        await GoogleSignIn.instance.initialize(serverClientId: webClientId);
+        _isGoogleSignInInitialized = true;
+      }
+
+      final googleUser = await GoogleSignIn.instance.authenticate();
+      final googleAuth = googleUser.authentication;
+      final idToken = googleAuth.idToken;
+
+      if (idToken == null) throw 'Faltan tokens de Google (idToken es null)';
+
+      await supabase.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+      );
+
+      // MAGIA DE ENRUTAMIENTO: ¿Es nuevo?
+      final userId = supabase.auth.currentUser!.id;
+      final perfil = await supabase
+          .from('perfiles')
+          .select('id')
+          .eq('id', userId)
+          .maybeSingle();
+
+      if (mounted) {
+        if (perfil == null) {
+          Navigator.pushReplacementNamed(context, "/complete_profile");
+        } else {
+          Navigator.pushReplacementNamed(context, "/home");
+        }
+      }
+    } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Error de red. Verifica tu conexión a internet.'),
+            content: Text('Inicio de sesión cancelado o interrumpido.'),
             backgroundColor: Colors.red,
           ),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -96,6 +156,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: TextStyle(color: Colors.grey),
                   ),
                   const SizedBox(height: 32),
+
                   TextFormField(
                     controller: _emailController,
                     decoration: const InputDecoration(
@@ -105,19 +166,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     keyboardType: TextInputType.emailAddress,
                     validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
+                      if (value == null || value.trim().isEmpty)
                         return 'Por favor, ingresa tu correo electrónico';
-                      }
-                      final emailRegex = RegExp(
+                      if (!RegExp(
                         r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                      );
-                      if (!emailRegex.hasMatch(value)) {
-                        return 'Ingresa un correo válido (ejemplo@correo.com)';
-                      }
+                      ).hasMatch(value))
+                        return 'Ingresa un correo válido';
                       return null;
                     },
                   ),
                   const SizedBox(height: 16),
+
                   TextFormField(
                     controller: _passController,
                     obscureText: true,
@@ -127,16 +186,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) {
-                      if (value == null || value.isEmpty) {
+                      if (value == null || value.isEmpty)
                         return 'Por favor, ingresa tu contraseña';
-                      }
-                      if (value.length < 6) {
+                      if (value.length < 6)
                         return 'La contraseña debe tener al menos 6 caracteres';
-                      }
                       return null;
                     },
                   ),
                   const SizedBox(height: 24),
+
                   SizedBox(
                     width: double.infinity,
                     height: 50,
@@ -144,17 +202,14 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _isLoading
                           ? null
                           : () {
-                              if (_loginKey.currentState!.validate()) {
+                              if (_loginKey.currentState!.validate())
                                 _iniciarSesionEnLaNube();
-                              }
                             },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.green,
                       ),
                       child: _isLoading
-                          ? const CircularProgressIndicator(
-                              color: Colors.white,
-                            )
+                          ? const CircularProgressIndicator(color: Colors.white)
                           : const Text(
                               "Iniciar sesión",
                               style: TextStyle(
@@ -164,11 +219,55 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                     ),
                   ),
+
+                  const SizedBox(height: 24),
+                  const Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          "O",
+                          style: TextStyle(
+                            color: Colors.grey,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: _isLoading ? null : _iniciarSesionConGoogle,
+                      icon: Image.network(
+                        'https://img.icons8.com/color/48/000000/google-logo.png',
+                        height: 24,
+                      ),
+                      label: const Text(
+                        'Continuar con Google',
+                        style: TextStyle(
+                          color: Colors.black87,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.grey),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+
                   const SizedBox(height: 16),
                   TextButton(
-                    onPressed: () {
-                      Navigator.pushNamed(context, "/register");
-                    },
+                    onPressed: () => Navigator.pushNamed(context, "/register"),
                     child: const Text(
                       "¿No tienes cuenta? Regístrate",
                       style: TextStyle(color: Colors.green),

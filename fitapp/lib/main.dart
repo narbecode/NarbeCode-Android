@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // <-- NUEVO: Necesario para controlar las barras del sistema
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'screens/intro_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/navigation_menu.dart';
 import 'screens/profile_screen.dart';
+import 'screens/complete_profile_screen.dart'; // <-- NUEVA PANTALLA
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // =========================================================================
-  // MAGIA GLOBAL: Hace que la app sea Edge-to-Edge (Pantalla completa real)
-  // La barra de navegación (abajo) heredará el modo oscuro/claro del celular
-  // y la barra de estado (arriba) será transparente para que el notch no estorbe.
-  // =========================================================================
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       systemNavigationBarColor: Colors.transparent,
@@ -22,12 +21,10 @@ void main() async {
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  // Inicialización de Supabase
   await Supabase.initialize(
     url: 'https://zfvzmkketckbtbvhicrp.supabase.co',
     publishableKey: 'sb_publishable_HBqGau0XoddB5mnMYUPpWQ_rII7rGhA',
   );
-
   runApp(const FitApp());
 }
 
@@ -43,10 +40,14 @@ class FitApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
         useMaterial3: true,
       ),
-      initialRoute: "/login",
+      initialRoute: "/splash",
       routes: {
+        "/splash": (context) => const SplashScreen(),
+        "/intro": (context) => const IntroScreen(),
         "/login": (context) => const LoginScreen(),
         "/register": (context) => const RegisterScreen(),
+        "/complete_profile": (context) =>
+            const CompleteProfileScreen(), // <-- NUEVA RUTA
         "/home": (context) => const NavigationMenu(),
         "/profile": (context) => const ProfileScreen(),
       },
@@ -54,5 +55,78 @@ class FitApp extends StatelessWidget {
   }
 }
 
-// Acceso global al cliente de Supabase
 final supabase = Supabase.instance.client;
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _verificarEstado();
+  }
+
+  Future<void> _verificarEstado() async {
+    final prefs = await SharedPreferences.getInstance();
+    final vioIntro = prefs.getBool('vio_intro') ?? false;
+
+    final usuario = supabase.auth.currentUser;
+    bool perfilCompleto = false;
+
+    // Si hay sesión iniciada, verificamos si existe su perfil en la base de datos
+    if (usuario != null) {
+      try {
+        final data = await supabase
+            .from('perfiles')
+            .select('id')
+            .eq('id', usuario.id)
+            .maybeSingle();
+        if (data != null) {
+          perfilCompleto = true;
+        }
+      } catch (e) {
+        debugPrint("Error verificando perfil: $e");
+      }
+    }
+
+    await Future.delayed(const Duration(milliseconds: 1000));
+
+    if (!mounted) return;
+
+    // LÓGICA DE ENRUTAMIENTO MEJORADA:
+    if (!vioIntro) {
+      Navigator.pushReplacementNamed(context, '/intro');
+    } else if (usuario == null) {
+      Navigator.pushReplacementNamed(context, '/login');
+    } else if (!perfilCompleto) {
+      Navigator.pushReplacementNamed(
+        context,
+        '/complete_profile',
+      ); // LO MANDA A COMPLETAR DATOS
+    } else {
+      Navigator.pushReplacementNamed(context, '/home');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.fitness_center, size: 100, color: Colors.green),
+            const SizedBox(height: 24),
+            const CircularProgressIndicator(color: Colors.green),
+          ],
+        ),
+      ),
+    );
+  }
+}

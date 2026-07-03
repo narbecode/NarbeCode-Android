@@ -15,16 +15,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   double _pesoKg = 70.0;
   double _estaturaM = 1.70;
   int _edad = 20;
-  String _objetivo = 'Déficit Calórico';
+  String _objetivo = 'Perder peso';
   String _avatarUrl = '';
 
   bool _isLoading = true;
   bool _isSaving = false;
 
   final List<String> _opcionesObjetivo = [
-    'Déficit Calórico',
-    'Mantenimiento',
-    'Superávit Calórico',
+    'Perder peso',
+    'Mantener peso',
+    'Ganar masa muscular',
   ];
 
   @override
@@ -48,7 +48,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _pesoKg = (data['peso_kg'] as num?)?.toDouble() ?? 70.0;
           _estaturaM = (data['estatura_m'] as num?)?.toDouble() ?? 1.70;
           _edad = (data['edad'] as num?)?.toInt() ?? 20;
-          _objetivo = data['objetivo'] ?? 'Déficit Calórico';
+          _objetivo = data['objetivo'] ?? 'Perder peso';
           _avatarUrl = data['avatar_url'] ?? '';
         });
       } else {
@@ -127,11 +127,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: 'Ajustar Foto',
-            toolbarColor: Colors.green, // Barra de arriba verde
-            statusBarColor: Colors.green, // Se fusiona con el notch
-            toolbarWidgetColor: Colors.white, // Íconos blancos
-            activeControlsWidgetColor: Colors.green, // Herramientas verdes
-            // Hemos eliminado el 'backgroundColor' para que Android use el tema dinámico
+            toolbarColor: Colors.green,
+            statusBarColor: Colors.green,
+            toolbarWidgetColor: Colors.white,
+            activeControlsWidgetColor: Colors.green,
             initAspectRatio: CropAspectRatioPreset.square,
             lockAspectRatio: true,
             cropStyle: CropStyle.circle,
@@ -602,8 +601,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 .toList(),
                           ),
                         );
-                        if (seleccion != null)
+                        if (seleccion != null) {
                           setState(() => _objetivo = seleccion);
+                        }
                       },
                     ),
                   ],
@@ -661,6 +661,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // ==================== WIDGET CORREGIDO ====================
   Widget _buildEditableItem(
     IconData icon,
     String label,
@@ -673,35 +674,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 16.0),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Icon(icon, color: Colors.grey[600]),
-                const SizedBox(width: 12),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
+            Icon(icon, color: Colors.grey[600]),
+            const SizedBox(width: 12),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
             ),
-            Row(
-              children: [
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
+            const SizedBox(
+              width: 16,
+            ), // Separador central para que respiren los textos
+            Expanded(
+              // ¡La magia de Expanded para evitar el desbordamiento!
+              child: Text(
+                value,
+                textAlign:
+                    TextAlign.right, // Lo empujamos visualmente a la derecha
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
                 ),
-                const SizedBox(width: 8),
-                Icon(Icons.edit, size: 16, color: Colors.grey[400]),
-              ],
+              ),
             ),
+            const SizedBox(width: 8),
+            Icon(Icons.edit, size: 16, color: Colors.grey[400]),
           ],
         ),
       ),
